@@ -10,8 +10,28 @@ import BotaoConta from '../components/BotaoConta'
 import AtrasosRodada from '../components/AtrasosRodada'
 import ImportarListaJogadores from '../components/ImportarListaJogadores'
 
-const TAMANHOS_RODADA = [8, 12, 16] as const
+const TAMANHOS_RODADA = [8, 12, 16, 20, 24, 28, 32] as const
 type TamanhoRodada = typeof TAMANHOS_RODADA[number]
+
+function textosMataMata(nGrupos: number): { classificados: string; semi1: string; semi2: string } {
+  if (nGrupos === 3) return {
+    classificados: '3 primeiros + 3 segundos + 2 melhores terceiros',
+    semi1: '2 melhores 1ºs lugares vs 2 melhores 3ºs lugares',
+    semi2: '3º melhor 1º + melhor 2º  vs  2º + 3º melhores 2ºs',
+  }
+  if (nGrupos === 4) return {
+    classificados: '4 primeiros + 4 segundos',
+    semi1: '2 melhores 1ºs vs 2 piores 2ºs',
+    semi2: 'Outros dois 1ºs vs 2 melhores 2ºs',
+  }
+  const segundos = 8 - nGrupos
+  return {
+    classificados: segundos === 0 ? '8 primeiros'
+      : `${nGrupos} primeiros + ${segundos === 1 ? 'melhor segundo' : `${segundos} melhores segundos`}`,
+    semi1: '1º + 2º melhores classificados vs 7º + 8º',
+    semi2: '3º + 4º melhores classificados vs 5º + 6º',
+  }
+}
 import { PENALIDADE_ATRASO } from '../utils/temporada'
 
 export default function RodadaEstruturadaPage() {
@@ -100,7 +120,7 @@ export default function RodadaEstruturadaPage() {
 
   const status = statusDetalhado(estr)
   const mataMata = temMataMata(estr)
-  const is16 = getGrupos(estr).length === 4
+  const textos = textosMataMata(getGrupos(estr).length)
   const chave = verificarChave(estr)
   const avisoChave = !leitura && !estr.chaveConferida && (chave.aposGruposDesatualizado || chave.finaisDesatualizadas)
 
@@ -182,7 +202,7 @@ export default function RodadaEstruturadaPage() {
             nome={nome}
             onPlacar={updateJogo}
             ranking={calcularRankingFase(estr.jogos, nomeGrupo(i), ids, usaGameAverage(estr))}
-            classificados={getGrupos(estr).length === 3 ? 1 : 2}
+            classificados={[2, 4].includes(getGrupos(estr).length) ? 2 : 1}
           />
         ))}
 
@@ -220,7 +240,7 @@ export default function RodadaEstruturadaPage() {
           <div className="card p-6 text-center">
             <p className="text-teal-200 mb-2">Fase 1 completa! Gerar semifinais com os 8 classificados:</p>
             <p className="text-xs text-teal-400 mb-3">
-              {is16 ? '4 primeiros + 4 segundos' : '3 primeiros + 3 segundos + 2 melhores terceiros'}
+              {textos.classificados}
             </p>
             <button onClick={avancarFaseFinal} className="btn-primary flex items-center gap-2 mx-auto">
               <Shuffle size={16} /> Gerar Semifinais
@@ -231,14 +251,14 @@ export default function RodadaEstruturadaPage() {
           <>
             <MatchCard
               titulo="Semi 1"
-              subtitulo={is16 ? '2 melhores 1ºs vs 2 piores 2ºs' : '2 melhores 1ºs lugares vs 2 melhores 3ºs lugares'}
+              subtitulo={textos.semi1}
               jogo={estr.jogos.find(j => j.fase === 'Semi 1')!}
               nome={nome}
               onPlacar={updateJogo}
             />
             <MatchCard
               titulo="Semi 2"
-              subtitulo={is16 ? 'Outros dois 1ºs vs 2 melhores 2ºs' : '3º melhor 1º + melhor 2º  vs  2º + 3º melhores 2ºs'}
+              subtitulo={textos.semi2}
               jogo={estr.jogos.find(j => j.fase === 'Semi 2')!}
               nome={nome}
               onPlacar={updateJogo}
@@ -645,7 +665,7 @@ function SetupNovaRodada({
         </div>
 
         <div className="card p-4 space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="text-xs text-teal-300 uppercase tracking-wider">Liga</label>
               <div className="inline-flex rounded-lg border border-teal-800 overflow-hidden mt-1 w-full">
@@ -653,14 +673,14 @@ function SetupNovaRodada({
                 <button onClick={() => { setLiga('B'); setSelecionados([]) }} className={`flex-1 px-4 py-2 text-sm ${liga === 'B' ? 'bg-yellow-400 text-teal-950' : 'text-teal-200'}`}>Liga B</button>
               </div>
             </div>
-            <div>
-              <label className="text-xs text-teal-300 uppercase tracking-wider">Formato</label>
-              <div className="inline-flex rounded-lg border border-teal-800 overflow-hidden mt-1 w-full">
+            <div className="sm:col-span-2 sm:order-last">
+              <label className="text-xs text-teal-300 uppercase tracking-wider">Formato (número de jogadores)</label>
+              <div className="grid grid-cols-4 sm:grid-cols-7 gap-1.5 mt-1">
                 {TAMANHOS_RODADA.map(n => (
                   <button
                     key={n}
                     onClick={() => trocarTamanho(n)}
-                    className={`flex-1 px-2 py-1.5 leading-tight ${tamanho === n ? 'bg-yellow-400 text-teal-950' : 'text-teal-200'}`}
+                    className={`rounded-lg border px-2 py-1.5 leading-tight ${tamanho === n ? 'bg-yellow-400 border-yellow-400 text-teal-950' : 'border-teal-800 text-teal-200 hover:border-teal-600'}`}
                   >
                     <span className="block text-sm font-semibold">{n}</span>
                     <span className="block text-[10px] opacity-80">{n / 4} grupos</span>
@@ -682,7 +702,8 @@ function SetupNovaRodada({
               const todos = [...ids, ...idsNovos]
               setLiga(ligaNovos)
               const n = todos.length
-              if (n === 8 || n === 12 || n === 16) setTamanho(n)
+              const tamanhoDaLista = TAMANHOS_RODADA.find(x => x === n)
+              if (tamanhoDaLista) setTamanho(tamanhoDaLista)
               setSelecionados(todos)
               showToast(
                 novos.length > 0

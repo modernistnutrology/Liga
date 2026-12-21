@@ -94,7 +94,7 @@ export interface JogoRodada {
 
 export interface RodadaEstruturada {
   liga: Liga
-  jogadoresIds: string[] // 8, 12 ou 16 jogadores
+  jogadoresIds: string[] // 8 a 32 jogadores, de 4 em 4
   /** 2 ou 3 grupos de 4 jogadores (nova estrutura) */
   grupos?: string[][]
   /** @deprecated usar grupos. Mantido para rodadas antigas. */

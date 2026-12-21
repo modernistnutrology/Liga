@@ -156,37 +156,30 @@ export function rankingsPorGrupo(estr: RodadaEstruturada): RankingJogadorRodada[
   return getGrupos(estr).map((ids, i) => calcularRankingFase(estr.jogos, nomeGrupo(i), ids, usaGameAverage(estr)))
 }
 
+const VAGAS_MATA_MATA = 8
+
 /**
- * Para 12 jogadores (3 grupos): retorna classificados organizados em posições.
- * primeiros = 1ºs ordenados do melhor pro pior (3 ids)
- * segundos  = 2ºs ordenados do melhor pro pior (3 ids)
- * terceirosTop2 = 2 melhores 3ºs lugares (2 ids)
+ * Os 8 classificados para as semifinais, do melhor para o pior: todos os 1ºs, depois os
+ * melhores 2ºs e, se ainda faltar (só com 3 grupos), os melhores 3ºs.
  */
-export function classificados12(estr: RodadaEstruturada): {
-  primeiros: string[]
-  segundos: string[]
-  terceirosTop2: string[]
-} {
+export function classificadosMataMata(estr: RodadaEstruturada): string[] {
   const rks = rankingsPorGrupo(estr)
-  const extrair = (pos: number) =>
+  const ordenados = [0, 1, 2].flatMap(pos =>
     rks
       .map(r => r[pos])
       .filter(Boolean)
       .sort(usaGameAverage(estr) ? compararDesempate : compararDesempateAntigo)
       .map(r => r.jogadorId)
-  const primeiros = extrair(0)
-  const segundos = extrair(1)
-  const terceiros = extrair(2)
-  return { primeiros, segundos, terceirosTop2: terceiros.slice(0, 2) }
+  )
+  return ordenados.slice(0, VAGAS_MATA_MATA)
 }
 
 /**
  * Após fase 1 completa:
- * - 8 jogadores (2 grupos) → gera FASE FINAL (rodízio de 4): top 2 de cada grupo
- * - 12 jogadores (3 grupos) → gera SEMIS de mata-mata segundo a regra da planilha:
- *     Semi 1: dupla(1A + 1B) vs dupla(3A + 3B)
- *     Semi 2: dupla(1C + 2A) vs dupla(2B + 2C)
- *   onde A=melhor, B=2º melhor, C=3º melhor dentro daquela posição
+ * - 2 grupos (8 jogadores) → FASE FINAL (rodízio de 4): top 2 de cada grupo
+ * - 3 a 8 grupos (12 a 32 jogadores) → SEMIS com os 8 classificados em ordem:
+ *     Semi 1: 1º + 2º vs 7º + 8º
+ *     Semi 2: 3º + 4º vs 5º + 6º
  */
 export function gerarFaseFinal(estr: RodadaEstruturada): RodadaEstruturada {
   const grupos = getGrupos(estr)
@@ -203,54 +196,26 @@ export function gerarFaseFinal(estr: RodadaEstruturada): RodadaEstruturada {
     return { ...estr, faseFinalIds, jogos: [...estr.jogos, ...novosJogos] }
   }
 
-  if (grupos.length === 3) {
-    const { primeiros, segundos, terceirosTop2 } = classificados12(estr)
-    if (primeiros.length !== 3 || segundos.length !== 3 || terceirosTop2.length !== 2) return estr
-    const [p1, p2, p3] = primeiros
-    const [s1, s2, s3] = segundos
-    const [t1, t2] = terceirosTop2
-
-    const classificadosIds = [...primeiros, ...segundos, ...terceirosTop2] // 8
-    if (estr.jogos.some(j => j.fase === 'Semi 1')) return { ...estr, faseFinalIds: classificadosIds }
+  if (temMataMata(estr)) {
+    const ids = classificadosMataMata(estr)
+    if (ids.length !== VAGAS_MATA_MATA) return estr
+    if (estr.jogos.some(j => j.fase === 'Semi 1')) return { ...estr, faseFinalIds: ids }
 
     const semi1: JogoRodada = {
       id: nanoid(), fase: 'Semi 1', rodadaRotacao: 1,
-      dupla: [p1, p2], dupla2: [t1, t2], finalizado: false,
+      dupla: [ids[0], ids[1]], dupla2: [ids[6], ids[7]], finalizado: false,
     }
     const semi2: JogoRodada = {
       id: nanoid(), fase: 'Semi 2', rodadaRotacao: 1,
-      dupla: [p3, s1], dupla2: [s2, s3], finalizado: false,
+      dupla: [ids[2], ids[3]], dupla2: [ids[4], ids[5]], finalizado: false,
     }
-    return { ...estr, faseFinalIds: classificadosIds, jogos: [...estr.jogos, semi1, semi2] }
-  }
-
-  // 16 jogadores (4 grupos): passam 1º e 2º de cada grupo.
-  //   Semi 1: dupla(2 melhores 1ºs) vs dupla(2 piores 2ºs)
-  //   Semi 2: dupla(outros dois 1ºs) vs dupla(2 melhores 2ºs)
-  if (grupos.length === 4) {
-    const { primeiros, segundos } = classificados12(estr)
-    if (primeiros.length !== 4 || segundos.length !== 4) return estr
-    const [p1, p2, p3, p4] = primeiros
-    const [s1, s2, s3, s4] = segundos
-
-    const classificadosIds = [...primeiros, ...segundos]
-    if (estr.jogos.some(j => j.fase === 'Semi 1')) return { ...estr, faseFinalIds: classificadosIds }
-
-    const semi1: JogoRodada = {
-      id: nanoid(), fase: 'Semi 1', rodadaRotacao: 1,
-      dupla: [p1, p2], dupla2: [s3, s4], finalizado: false,
-    }
-    const semi2: JogoRodada = {
-      id: nanoid(), fase: 'Semi 2', rodadaRotacao: 1,
-      dupla: [p3, p4], dupla2: [s1, s2], finalizado: false,
-    }
-    return { ...estr, faseFinalIds: classificadosIds, jogos: [...estr.jogos, semi1, semi2] }
+    return { ...estr, faseFinalIds: ids, jogos: [...estr.jogos, semi1, semi2] }
   }
 
   return estr
 }
 
-/** Formatos de 12 e 16 jogadores terminam em mata-mata (semis, final e 3º lugar). */
+/** Formatos a partir de 12 jogadores terminam em mata-mata (semis, final e 3º lugar). */
 export function temMataMata(estr: RodadaEstruturada): boolean {
   return getGrupos(estr).length >= 3
 }
@@ -384,7 +349,7 @@ export function calcularPontosRodada(
     rankingFF.forEach((r, i) => resultado.push({ jogadorId: r.jogadorId, pontos: pts[i] ?? 0 }))
   }
 
-  // Formatos 12 e 16: mata-mata Semi/Final/3º
+  // A partir de 12 jogadores: mata-mata Semi/Final/3º
   if (temMataMata(estr)) {
     const final = estr.jogos.find(j => j.fase === 'Final')
     const disputa3 = estr.jogos.find(j => j.fase === 'Disputa 3º lugar')
